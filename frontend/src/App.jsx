@@ -26,7 +26,7 @@ export default function App() {
   const [shipments, setShipments] = useState([]);
   const [drivers, setDrivers] = useState([]);
   const [connected, setConnected] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => !!getToken());
   const socketRef = useRef(null);
 
   // Add a shipment, or replace it if we already have it (by id)
@@ -50,11 +50,15 @@ export default function App() {
     });
   }, []);
 
-  const loadData = useCallback(async () => {
+  const fetchData = useCallback(async () => {
     const [shipmentData, driverData] = await Promise.all([
       apiRequest('/api/shipments'),
       apiRequest('/api/drivers'),
     ]);
+    return { shipmentData, driverData };
+  }, []);
+
+  const applyData = useCallback(({ shipmentData, driverData }) => {
     setShipments(shipmentData);
     setDrivers(driverData);
   }, []);
@@ -63,8 +67,10 @@ export default function App() {
     if (!user) return;
 
     let cancelled = false;
-    setLoading(true);
-    loadData()
+    fetchData()
+      .then((data) => {
+        if (!cancelled) applyData(data);
+      })
       .catch((err) => {
         if (!cancelled) toast.error(err.message);
       })
@@ -80,7 +86,7 @@ export default function App() {
 
     // After a reconnect, fetch the latest state so nothing is missed
     socket.io.on('reconnect', () => {
-      loadData().catch(() => {});
+      fetchData().then(applyData).catch(() => {});
     });
 
     socket.on('shipment:created', upsertShipment);
@@ -92,7 +98,12 @@ export default function App() {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [user, loadData, upsertShipment, upsertDriver]);
+  }, [user, fetchData, applyData, upsertShipment, upsertDriver]);
+
+  function handleLogin(loggedInUser) {
+    setLoading(true);
+    setUser(loggedInUser);
+  }
 
   function handleLogout() {
     if (socketRef.current) socketRef.current.disconnect();
@@ -104,7 +115,7 @@ export default function App() {
   }
 
   if (!user) {
-    return <Login onLogin={setUser} />;
+    return <Login onLogin={handleLogin} />;
   }
 
   return (

@@ -18,7 +18,7 @@ export function clearSession() {
 export function getSavedUser() {
   try {
     return JSON.parse(localStorage.getItem('user'));
-  } catch (err) {
+  } catch {
     return null;
   }
 }
